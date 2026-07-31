@@ -1,0 +1,83 @@
+# =============================================================
+#  ShopMe — GitHub Actions CI
+#  Runs on every push to main / pull request
+# =============================================================
+
+name: ShopMe CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+
+  # ── Backend Tests ─────────────────────────────────────────
+  backend:
+    name: Django Backend
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE:      shopme_test
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system dependencies
+        run: sudo apt-get install -y default-libmysqlclient-dev gcc pkg-config
+
+      - name: Install Python dependencies
+        working-directory: backend
+        run: pip install -r requirements.txt
+
+      - name: Run migrations & tests
+        working-directory: backend
+        env:
+          DJANGO_SECRET_KEY: ci-test-secret-key
+          DEBUG:             "True"
+          DB_NAME:           shopme_test
+          DB_USER:           root
+          DB_PASSWORD:       root
+          DB_HOST:           127.0.0.1
+          DB_PORT:           "3306"
+        run: |
+          python manage.py migrate
+          python manage.py test
+
+  # ── Frontend Build ────────────────────────────────────────
+  frontend:
+    name: React Frontend
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm install
+
+      - name: Build
+        working-directory: frontend
+        env:
+          REACT_APP_API_URL: http://localhost:8000/api
+        run: npm run build
